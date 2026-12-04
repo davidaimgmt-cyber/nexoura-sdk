@@ -1,0 +1,336 @@
+[
+  {
+    "id": "evt_88954e90cf427d1c15043c4f2966325f",
+    "type": "portfolio.created",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "portfolio": "0xc1758d684203f362caD953119cafF431FFeebC98",
+      "owner": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "recipeId": "7",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0xa1a70631bca8912c0a9c6fbf590ce1cc2c999d40215b1fe80516d00bb0478b75",
+        "logIndex": 0,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_83b0479c80df131bd26c29cb5962517a",
+    "type": "portfolio.minted",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "portfolio": "0xc1758d684203f362caD953119cafF431FFeebC98",
+      "owner": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "recipeId": "7",
+      "stableIn": "250000000",
+      "fee": "750000",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0x2b7e66aa9b288d4ec2f5366187e00053b7743f8c5292856b95e0aebfb127039d",
+        "logIndex": 1,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_e194c12136fa65344a0d4c01b2607fa3",
+    "type": "portfolio.redeemed",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "portfolio": "0xc1758d684203f362caD953119cafF431FFeebC98",
+      "owner": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "recipeId": "7",
+      "stableOut": "101250000",
+      "fee": "303750",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0xdf1be09ea02600f569e83aa2f5a16828e7d677f836b6dc7dbf5882879977abbd",
+        "logIndex": 2,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_9e7ce32c41dd4322d709f02d0e98df97",
+    "type": "portfolio.rebalanced",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "portfolio": "0xc1758d684203f362caD953119cafF431FFeebC98",
+      "owner": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "oldRecipeId": "7",
+      "newRecipeId": "9",
+      "recipeSwitched": true,
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0x539f21a9f6f5f3febee456d595c4aa211e50f9ee1cf400b0e3408f9a5fc09990",
+        "logIndex": 3,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_af951f6497b84c09aa0eebb4b4680dcc",
+    "type": "portfolio.withdrawn",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "portfolio": "0xc1758d684203f362caD953119cafF431FFeebC98",
+      "owner": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "token": "0x89aDB9dBf4fE3217F80f76357D5074c201942A4e",
+      "amount": "1500000000000000000",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0xb8d2b814d88d90809f4a044c683aa52e888bef5f19c6d4e9913abfb8a3efbb16",
+        "logIndex": 4,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_8efc5255f0c886fda1ce2e607950adb7",
+    "type": "portfolio.leg_skipped",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "portfolio": "0xc1758d684203f362caD953119cafF431FFeebC98",
+      "owner": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "asset": "0xa1921ac53c06faae31f7BC9940ADBB0B13306929",
+      "reason": "0x08c379a0",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0x7118cb1214530e535fbeadd98a368e64059b4f30405df61ac270bdb69f915363",
+        "logIndex": 5,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_cb38446dcd1675cc32b34899d719de24",
+    "type": "portfolio.withdraw_skipped",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "portfolio": "0xc1758d684203f362caD953119cafF431FFeebC98",
+      "owner": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "token": "0xa1921ac53c06faae31f7BC9940ADBB0B13306929",
+      "reason": "0x00000000",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0x1b095f4c0d40493f9fd66d581382f01c8e2edfc11ecb0ddd2e0089271f46869d",
+        "logIndex": 6,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_b8c8145959fa390b3427d3fee87ee6b9",
+    "type": "recipe.created",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "recipeId": "9",
+      "seriesId": "9",
+      "version": 1,
+      "creator": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "symbol": "NXR-AI",
+      "name": "AI leaders",
+      "assets": [
+        "0x89aDB9dBf4fE3217F80f76357D5074c201942A4e",
+        "0xa1921ac53c06faae31f7BC9940ADBB0B13306929"
+      ],
+      "weightsBps": [
+        6000,
+        4000
+      ],
+      "isPublic": true,
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0x44c2600b64b272a88e2e7af0eaccdffa45f93a625b2a0a1b502ef9ee22537179",
+        "logIndex": 7,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_606adaff21827be4133f66b8bcf0b30b",
+    "type": "recipe.visibility_changed",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "seriesId": "9",
+      "isPublic": false,
+      "creator": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0x5023f1246dce385d5b9cb0678968263bab647317815be7d9e355b7c4882b0c39",
+        "logIndex": 8,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_bb491b80090853c37ce00e5175baf994",
+    "type": "recipe.delisted",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "recipeId": "9",
+      "delisted": true,
+      "by": "0x8A8a7E6a54a3d58A50F02AEf7712372A5b56a42c",
+      "creator": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0xffce26c51dcb675d2dd1f34860c6711b5edbf3eb508668c0b29774da763eb3f7",
+        "logIndex": 9,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_f536e870aac8e722da74da3cb2ed77ca",
+    "type": "config.change_proposed",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "contract": "0xDCc7C6c498cA8B09Be3d0Bea174E1A0FE36e6d87",
+      "source": "engine",
+      "key": "0x3ffacd4062f69d59293e3c9acf5a673a7932db1366be320ac620efe082466d8e",
+      "kind": 1,
+      "data": "0x0000000000000000000000000000000000000000000000000000000000000032",
+      "eta": "1763035200",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0xd4bcf0d1d12002b2dfc26a434598481d1457e69671fd88dfc755b830ae2423d3",
+        "logIndex": 10,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_db5437e1209c60fa68d068d3096ddf62",
+    "type": "config.change_applied",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "contract": "0x32DfE7458899D7749C4FEB4C02a694DA2383d995",
+      "source": "oracle",
+      "key": "0xc5769aa68218765d5a11d72032c06d87c250093e212ade745a40bc99ebbcd7f0",
+      "kind": 3,
+      "data": "0x01",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0xc38d305ba31f70e6cf4cb6de18f7613d162e6895b0ce0e53291a006f93977af3",
+        "logIndex": 11,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_a7191341f1746296a533a1c7b18215eb",
+    "type": "config.change_cancelled",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "contract": "0x825732b1e651c19e94A00FcDd6D1187f483BA61b",
+      "source": "registry",
+      "key": "0xc2eb1cc931ca13f9a6eaab0610581a0980e3dd7dbe2fb47755dcaa0de6c3fbcf",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0xc13a970be8d1d619660dcf9c608c65381a9a74d5155a5c1d156a748e493fbf9f",
+        "logIndex": 12,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_e72b5ddb93b70789d1a7f6c763f819e4",
+    "type": "config.paused",
+    "version": "1",
+    "timestamp": "2026-11-12T10:00:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "contract": "0x825732b1e651c19e94A00FcDd6D1187f483BA61b",
+      "scope": "swaps",
+      "paused": true,
+      "by": "0x8A8a7E6a54a3d58A50F02AEf7712372A5b56a42c",
+      "chain": {
+        "blockNumber": "1234567",
+        "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
+        "txHash": "0x8d2fbed39ce83087e0a871adab4da2eab138d8cee098adaba0e96f0ed2880f1a",
+        "logIndex": 13,
+        "blockTime": "2026-11-12T10:00:00.000Z",
+        "finality": "safe"
+      }
+    }
+  },
+  {
+    "id": "evt_test_c0ffee00c0ffee00c0ffee00c0ffee00",
+    "type": "webhook.test",
+    "version": "1",
+    "timestamp": "2026-11-12T10:05:00.000Z",
+    "chainId": 46630,
+    "livemode": false,
+    "data": {
+      "endpointId": "we_0123456789abcdef",
+      "message": "Test delivery from Nexoura: your endpoint is reachable and verifies signatures."
+    }
+  }
+]

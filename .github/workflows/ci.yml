@@ -1,0 +1,48 @@
+# Checks every pull request and every push to main: build, tests, typecheck, the dependency check and the pack check.
+# No secrets, no OIDC token, read-only token, credentials not persisted. Node is installed by scripts/install-node.sh
+# (sha256-pinned); actions are pinned to commit SHAs.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  npm_config_update_notifier: "false"
+  npm_config_fund: "false"
+  npm_config_audit: "false"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node (sha256-pinned)
+        run: scripts/install-node.sh
+
+      - name: npm ci (no install scripts), then esbuild's own
+        run: |
+          npm ci --ignore-scripts
+          npm rebuild esbuild
+
+      - name: Build, check, typecheck, test
+        run: |
+          npm run build
+          npm run check:deps
+          npm run typecheck
+          npm test
+
+      - name: Pack check
+        run: npm run pack:check

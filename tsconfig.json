@@ -1,0 +1,17 @@
+{
+  "//": "src/ only: no DOM and no Node types, so window, document, localStorage, process or Buffer is a type error",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "skipLibCheck": true,
+    "esModuleInterop": false,
+    "isolatedModules": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}
