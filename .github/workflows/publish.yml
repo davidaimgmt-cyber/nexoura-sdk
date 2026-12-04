@@ -1,0 +1,162 @@
+# Publishes @nexoura/sdk to npm with provenance through npm trusted publishing: no npm token exists anywhere.
+# Manual run from main only: no job-level `if`, so a run from another ref fails red at each job's first step. `check` (no environment, no OIDC token) checks the npm environment's protection, builds,
+# tests and pack-checks the tarball, refuses a version that is already on npm, and hands the tarball and its sha512 to
+# `publish` through the pinned artifact actions. `publish` (environment npm, the only job that may request an OIDC
+# token) runs no npm ci, build or test: it re-checks the sha512, publishes that exact tarball, and checks the
+# registry's integrity and provenance attestation (design check C1 to C5).
+name: publish
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  npm_config_update_notifier: "false"
+  npm_config_fund: "false"
+  npm_config_audit: "false"
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      name: ${{ steps.pack.outputs.name }}
+      version: ${{ steps.pack.outputs.version }}
+      file: ${{ steps.pack.outputs.file }}
+      sha512: ${{ steps.pack.outputs.sha512 }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - name: Refuse any ref but main (fail closed)
+        env:
+          REF: ${{ github.ref }}
+        run: '[[ "$REF" == refs/heads/main ]] || { echo "::error::publish runs from main only (got $REF)"; exit 1; }'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The npm environment is main-only (fail closed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-environment.sh npm
+
+      - name: Install Node (sha256-pinned)
+        run: scripts/install-node.sh
+
+      - name: npm ci (no install scripts), then esbuild's own
+        run: |
+          npm ci --ignore-scripts
+          npm rebuild esbuild
+
+      - name: Build, check, typecheck, test
+        run: |
+          npm run build
+          npm run check:deps
+          npm run typecheck
+          npm test
+
+      - name: Pack check (the tarball to publish, and its sha512)
+        id: pack
+        run: |
+          node scripts/pack-check.mjs --out "$RUNNER_TEMP/pack"
+          node -e 'const r=require(process.argv[1]); for (const k of ["name","version","file","sha512","integrity"]) console.log(`${k}=${r[k]}`)' "$RUNNER_TEMP/pack/pack-check.json" >>"$GITHUB_OUTPUT"
+
+      - name: Refuse a version that is already on npm (fail closed)
+        env:
+          PKG: ${{ steps.pack.outputs.name }}
+          VERSION: ${{ steps.pack.outputs.version }}
+        run: scripts/registry-version.sh "$PKG" "$VERSION"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sdk-tarball
+          path: ${{ runner.temp }}/pack/${{ steps.pack.outputs.file }}
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Refuse any ref but main (fail closed)
+        env:
+          REF: ${{ github.ref }}
+        run: '[[ "$REF" == refs/heads/main ]] || { echo "::error::publish runs from main only (got $REF)"; exit 1; }'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node (sha256-pinned)
+        run: scripts/install-node.sh
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sdk-tarball
+          path: ${{ runner.temp }}/pack
+
+      - name: Re-check the tarball's sha512, name and version
+        env:
+          FILE: ${{ needs.check.outputs.file }}
+          SHA512: ${{ needs.check.outputs.sha512 }}
+          PKG: ${{ needs.check.outputs.name }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$FILE" =~ ^[a-z0-9._-]+\.tgz$ && "$SHA512" =~ ^[0-9a-f]{128}$ ]] || { echo "::error::bad hand-over from check"; exit 1; }
+          [[ "$(ls -A "$RUNNER_TEMP/pack")" == "$FILE" ]] || { echo "::error::the artifact must hold exactly $FILE"; exit 1; }
+          echo "$SHA512  $RUNNER_TEMP/pack/$FILE" | sha512sum -c --strict -
+          got="$(tar -xOzf "$RUNNER_TEMP/pack/$FILE" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(`${p.name}@${p.version}`)')"
+          [[ "$got" == "$PKG@$VERSION" ]] || { echo "::error::the tarball is $got, not $PKG@$VERSION"; exit 1; }
+
+      - name: Refuse a version that is already on npm (fail closed)
+        env:
+          PKG: ${{ needs.check.outputs.name }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: scripts/registry-version.sh "$PKG" "$VERSION"
+
+      - name: npm publish with provenance (trusted publishing; no token)
+        env:
+          FILE: ${{ needs.check.outputs.file }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          : >"$RUNNER_TEMP/empty-npmrc"
+          NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/empty-npmrc" npm publish "$RUNNER_TEMP/pack/$FILE" --provenance --access public --tag latest --ignore-scripts
+
+      - name: The registry serves this tarball with a provenance attestation
+        env:
+          PKG: ${{ needs.check.outputs.name }}
+          VERSION: ${{ needs.check.outputs.version }}
+          INTEGRITY: ${{ needs.check.outputs.integrity }}
+        run: scripts/post-publish-check.sh "$PKG" "$VERSION" "$INTEGRITY"
+
+      - name: Summary
+        if: always()
+        env:
+          PKG: ${{ needs.check.outputs.name }}
+          VERSION: ${{ needs.check.outputs.version }}
+          SHA512: ${{ needs.check.outputs.sha512 }}
+          SHA: ${{ github.sha }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "### $PKG@$VERSION: $OUTCOME"
+            echo "- commit: \`$SHA\`"
+            echo "- tarball sha512: \`$SHA512\`"
+            echo "- https://www.npmjs.com/package/$PKG/v/$VERSION"
+          } >>"$GITHUB_STEP_SUMMARY"
