@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# post-publish-check.sh <name> <version> <integrity> (design check C2): after `npm publish`, the registry must serve
+# post-publish-check.sh <name> <version> <integrity>: after `npm publish`, the registry must serve
 # <name>@<version> with dist.integrity equal to the tarball's sha512 that `check` built, and with a provenance
 # attestation (dist.attestations.provenance, SLSA provenance v1). Polls for up to about 5 minutes; fails closed.
 set -euo pipefail

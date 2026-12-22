@@ -84,6 +84,31 @@ export interface PortfolioRebalancedData extends PortfolioRef {
   /** oldRecipeId !== newRecipeId */
   recipeSwitched: boolean
 }
+/**
+ * Router-stack events (feature portfolio-router): the wallet holds the tokens, so there is no portfolio
+ * address. The position is the pair (owner, recipeId), with owner = the router call's msg.sender, and positions built
+ * from these events are always estimates. Tell them apart from engine-stack data by `stack`.
+ */
+interface RouterRef {
+  stack: 'router'
+  owner: Address
+  recipeId: Uint
+  estimated: true
+}
+export interface RouterMintedData extends RouterRef {
+  stableIn: Uint
+}
+export interface RouterRedeemedData extends RouterRef {
+  stableOut: Uint
+}
+/** recipeId is toRecipeId; oldRecipeId and newRecipeId are fromRecipeId and toRecipeId */
+export interface RouterRebalancedData extends RouterRef {
+  oldRecipeId: Uint
+  newRecipeId: Uint
+  recipeSwitched: boolean
+  /** USDG the rebalance returned to the wallet */
+  stableReturned: Uint
+}
 export interface PortfolioWithdrawnData extends PortfolioRef {
   token: Address
   amount: Uint
@@ -98,7 +123,17 @@ export interface PortfolioWithdrawSkippedData extends PortfolioRef {
   /** first 4 bytes of the revert data (0x00000000 for a false return, no data or a burnt gas cap) */
   reason: Hex
 }
-export interface RecipeCreatedData {
+/**
+ * Which stack's registry emitted a recipe event (feature portfolio-router): the engine stack and the router stack have
+ * separate registries whose recipe ids overlap, so a recipe is (contract, recipeId). Absent only in bodies sent before
+ * 2026-12-06 (those are all engine stack).
+ */
+interface RecipeSourceRef {
+  stack?: 'engine' | 'router'
+  /** the registry that emitted the event */
+  contract?: Address
+}
+export interface RecipeCreatedData extends RecipeSourceRef {
   recipeId: Uint
   seriesId: Uint
   version: number
@@ -109,19 +144,19 @@ export interface RecipeCreatedData {
   weightsBps: number[]
   isPublic: boolean
 }
-export interface RecipeVisibilityChangedData {
+export interface RecipeVisibilityChangedData extends RecipeSourceRef {
   seriesId: Uint
   isPublic: boolean
   /** the series' creator (its first version) */
   creator: Address
 }
-export interface RecipeDelistedData {
+export interface RecipeDelistedData extends RecipeSourceRef {
   recipeId: Uint
   delisted: boolean
   by: Address
   creator: Address
 }
-export type ConfigSource = 'engine' | 'registry' | 'oracle'
+export type ConfigSource = 'engine' | 'registry' | 'oracle' | 'router'
 export interface ConfigChangeCancelledData {
   /** the timelocked contract */
   contract: Address
@@ -162,9 +197,9 @@ interface Envelope<T extends WebhookEventType, D> {
 type OnChain<D> = (D & { chain: WebhookChainRef }) | WebhookTruncatedData
 
 export type PortfolioCreatedEvent = Envelope<'portfolio.created', OnChain<PortfolioCreatedData>>
-export type PortfolioMintedEvent = Envelope<'portfolio.minted', OnChain<PortfolioMintedData>>
-export type PortfolioRedeemedEvent = Envelope<'portfolio.redeemed', OnChain<PortfolioRedeemedData>>
-export type PortfolioRebalancedEvent = Envelope<'portfolio.rebalanced', OnChain<PortfolioRebalancedData>>
+export type PortfolioMintedEvent = Envelope<'portfolio.minted', OnChain<PortfolioMintedData | RouterMintedData>>
+export type PortfolioRedeemedEvent = Envelope<'portfolio.redeemed', OnChain<PortfolioRedeemedData | RouterRedeemedData>>
+export type PortfolioRebalancedEvent = Envelope<'portfolio.rebalanced', OnChain<PortfolioRebalancedData | RouterRebalancedData>>
 export type PortfolioWithdrawnEvent = Envelope<'portfolio.withdrawn', OnChain<PortfolioWithdrawnData>>
 export type PortfolioLegSkippedEvent = Envelope<'portfolio.leg_skipped', OnChain<PortfolioLegSkippedData>>
 export type PortfolioWithdrawSkippedEvent = Envelope<'portfolio.withdraw_skipped', OnChain<PortfolioWithdrawSkippedData>>
@@ -200,7 +235,7 @@ export const isTruncated = (d: unknown): d is WebhookTruncatedData => isObj(d) &
 
 // ---------------------------------------------------------------- type guard
 
-type Kind = 'address' | 'uint' | 'int' | 'bool' | 'string' | 'hex' | 'bytes4' | 'bytes32' | 'addresses' | 'ints' | 'source' | 'scope'
+type Kind = 'address' | 'uint' | 'int' | 'bool' | 'string' | 'hex' | 'bytes4' | 'bytes32' | 'addresses' | 'ints' | 'source' | 'scope' | 'router' | 'true' | 'stack'
 const P: Record<string, Kind> = { portfolio: 'address', owner: 'address' }
 const CHANGE: Record<string, Kind> = { contract: 'address', source: 'source', key: 'bytes32' }
 const FIELDS: Record<WebhookSubscribableType, Record<string, Kind>> = {
@@ -218,6 +253,20 @@ const FIELDS: Record<WebhookSubscribableType, Record<string, Kind>> = {
   'config.change_applied': { ...CHANGE, kind: 'int', data: 'hex' },
   'config.change_cancelled': CHANGE,
   'config.paused': { contract: 'address', scope: 'scope', paused: 'bool', by: 'address' },
+}
+/** router-stack data of the three position types (feature portfolio-router): (owner, recipeId), no portfolio */
+const R: Record<string, Kind> = { stack: 'router', owner: 'address', recipeId: 'uint', estimated: 'true' }
+/** fields checked only when present (added within version 1): the registry and stack of recipe events */
+const RECIPE_SOURCE: Record<string, Kind> = { stack: 'stack', contract: 'address' }
+const OPTIONAL_FIELDS: Partial<Record<WebhookSubscribableType, Record<string, Kind>>> = {
+  'recipe.created': RECIPE_SOURCE,
+  'recipe.visibility_changed': RECIPE_SOURCE,
+  'recipe.delisted': RECIPE_SOURCE,
+}
+const ROUTER_FIELDS: Partial<Record<WebhookSubscribableType, Record<string, Kind>>> = {
+  'portfolio.minted': { ...R, stableIn: 'uint' },
+  'portfolio.redeemed': { ...R, stableOut: 'uint' },
+  'portfolio.rebalanced': { ...R, oldRecipeId: 'uint', newRecipeId: 'uint', recipeSwitched: 'bool', stableReturned: 'uint' },
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -251,7 +300,13 @@ function kindOk(k: Kind, v: unknown): boolean {
     case 'ints':
       return Array.isArray(v) && v.every(isInt)
     case 'source':
-      return v === 'engine' || v === 'registry' || v === 'oracle'
+      return v === 'engine' || v === 'registry' || v === 'oracle' || v === 'router'
+    case 'router':
+      return v === 'router'
+    case 'stack':
+      return v === 'engine' || v === 'router'
+    case 'true':
+      return v === true
     case 'scope':
       return v === 'swaps' || v === 'creation_and_mint'
   }
@@ -288,8 +343,9 @@ export function isWebhookEvent(x: unknown): x is WebhookEvent {
   if (x.id.startsWith('evt_test_')) return false
   if (!chainRefOk(d.chain)) return false
   if (d.truncated === true) return d.activityUrl === undefined || typeof d.activityUrl === 'string'
-  const fields = FIELDS[x.type as WebhookSubscribableType]
-  return Object.entries(fields).every(([k, kind]) => kindOk(kind, d[k]))
+  const fields = (d.stack === 'router' ? ROUTER_FIELDS[x.type as WebhookSubscribableType] : undefined) ?? FIELDS[x.type as WebhookSubscribableType]
+  const optional = OPTIONAL_FIELDS[x.type as WebhookSubscribableType] ?? {}
+  return Object.entries(fields).every(([k, kind]) => kindOk(kind, d[k])) && Object.entries(optional).every(([k, kind]) => d[k] === undefined || kindOk(kind, d[k]))
 }
 
 // ---------------------------------------------------------------- Web Crypto (structural: the SDK compiles without DOM or Node types)

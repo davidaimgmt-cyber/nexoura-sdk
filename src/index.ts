@@ -27,12 +27,15 @@ export * from './rebalance.js'
 export * from './verify.js'
 export * from './quote-signature.js'
 export * from './amounts.js'
-export { BUNDLED_MANIFESTS } from './generated/manifests.js'
+export { BUNDLED_MANIFESTS, BUNDLED_ROUTER_MANIFESTS } from './generated/manifests.js'
+export * from './router.js'
+export * from './custom.js'
 export {
   chainlinkOracleAbi,
   erc20Abi,
   portfolioAbi,
   portfolioEngineAbi,
+  portfolioRouterAbi,
   quoterV2Abi,
   recipeRegistryAbi,
   uniswapV3AdapterAbi,

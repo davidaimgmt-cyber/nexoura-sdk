@@ -28,7 +28,7 @@ test('dist/esm and dist/cjs load and export the same surface', async () => {
   const esm = await import(join(root, 'dist/esm/index.js'))
   const cjs = createRequire(import.meta.url)(join(root, 'dist/cjs/index.js'))
   assert.deepEqual(Object.keys(esm).sort(), Object.keys(cjs).sort())
-  for (const name of ['build', 'verifyTx', 'verifySteps', 'decodeTx', 'computeMins', 'quoteLegs', 'planRebalance', 'boundBuys', 'quoteRebalance', 'read', 'decodeError', 'statusToCode', 'ERROR_CODES', 'getManifest', 'verifySignedManifest', 'assertManifestOnChain', 'predictPortfolio', 'ALLOWLIST', 'pendingKeysFor', 'fmtTok'])
+  for (const name of ['build', 'verifyTx', 'verifySteps', 'decodeTx', 'computeMins', 'quoteLegs', 'planRebalance', 'boundBuys', 'quoteRebalance', 'read', 'decodeError', 'statusToCode', 'ERROR_CODES', 'getManifest', 'verifySignedManifest', 'assertManifestOnChain', 'assertRouterManifestOnChain', 'routerRead', 'predictPortfolio', 'ALLOWLIST', 'pendingKeysFor', 'fmtTok'])
     assert.ok(name in esm, name)
   assert.equal(cjs.statusToCode(2), 'PRICE_STALE')
   assert.equal(esm.ALLOWLIST.length, 11)

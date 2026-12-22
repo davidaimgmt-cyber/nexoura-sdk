@@ -3,7 +3,7 @@
 # tests and pack-checks the tarball, refuses a version that is already on npm, and hands the tarball and its sha512 to
 # `publish` through the pinned artifact actions. `publish` (environment npm, the only job that may request an OIDC
 # token) runs no npm ci, build or test: it re-checks the sha512, publishes that exact tarball, and checks the
-# registry's integrity and provenance attestation (design check C1 to C5).
+# registry's integrity and provenance attestation.
 name: publish
 
 on:
