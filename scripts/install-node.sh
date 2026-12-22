@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install-node.sh: installs the pinned Node release on a linux-x64 runner and puts it first on PATH (design check C4).
+# install-node.sh: installs the pinned Node release on a linux-x64 runner and puts it first on PATH.
 # The tarball is checked against the sha256 from nodejs.org's SHASUMS256.txt for this release, recorded below; any
 # other hash, or a node or npm version other than the pins, fails the job. No actions/setup-node, no registry-url, so
 # no .npmrc and no npm token in the environment (C3).

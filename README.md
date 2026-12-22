@@ -13,7 +13,16 @@ The SDK is the trust root of a partner integration. Anything that hands you a tr
 CDN-served page, a colleague's script) can be wrong or compromised. Build or verify every transaction with this package,
 against your own RPC, before your user signs it.
 
-Status: version 0.2.0 (0.2.0 adds Uniswap v4 adapters: see "Uniswap v4 legs" below). Install: `npm install @nexoura/sdk viem`. Testnet only.
+Status: version 0.6.0 (0.6.0 adds usage reads in the REST client: see "Usage and billing" below, and bundles the 46630 router manifest, so `verifyTx` refuses legacy mints on 46630 by default, and adds the `stack` option of `recipes` and `recipe` with the `stack` fields of the recipe and portfolio reads; 0.5.0 added portfolio data in the REST client: see "Portfolio data" below; 0.4.0 added build-your-own funds: see "Custom recipes" below; 0.3.0 added the router stack; 0.2.0 added Uniswap v4 adapters). Testnet only.
+
+Install an exact version with a lockfile, and bundle it into your build (viem is the only peer dependency):
+
+```sh
+npm install --save-exact @nexoura/sdk@0.6.0 viem
+```
+
+Get a sandbox API key (a `test` key, shown once; keep it server-side) from the developer console of the Nexoura
+developer portal (`/developers/` on the Nexoura site), where the quickstart, the guides and the API reference are.
 
 ## Security guide
 
@@ -68,11 +77,17 @@ Status: version 0.2.0 (0.2.0 adds Uniswap v4 adapters: see "Uniswap v4 legs" bel
 | API wire types | `EngineQuoteRequest`, `EngineQuote`, `EnginePriceRequest`, `EnginePrice` and the read responses (types only) |
 
 **`@nexoura/sdk/client`** (its own entry point; the core does not import it): `createEngineClient({ baseUrl, apiKey,
-fetch? })` for the partner API (`/v1/engine`: manifest, assets, recipes, portfolios, activity, `price`, `quote`), with
+fetch? })` for the partner API (`/v1/engine`: manifest, assets, recipes, portfolios, activity, `catalog`, `validateCustom`, `price`, `quote`), with
+`recipes(chainId, { stack })` and `recipe(chainId, id, { stack })` for one stack's recipes (`engine` or `router`; ids are
+per stack and every answer carries `stack`; without it the API picks `router` where the engine stack is exit-only;
+pass `stack: 'engine'` when you follow a recipe id from an engine portfolio), with
 `retry-after` back-off on `429 RATE_LIMITED` and retryable `503`s and one `Idempotency-Key` per quote reused across
 retries; `stepsOf(quote)` turns a quote's steps into transactions for `verifySteps`; `EngineApiError` carries the
-Problem's `code`, `details` and `requestId`. Server-side only (the key is a secret): `baseUrl` must be `https://` (`http://` only for localhost or 127.0.0.1), and path parameters are percent-encoded. The executable walkthrough is
-[`examples/quickstart.ts`](examples/quickstart.ts).
+Problem's `code`, `details` and `requestId`; `ownerPositions(chainId, owner, { cursor, limit })` and
+`ownerActivity(chainId, owner, { cursor, limit })` read the router stack's estimated positions and router events (the
+owner must be an address and the chain id an integer, or nothing is sent: `ARGS_INVALID`). Server-side only (the key is a secret): `baseUrl` must be `https://` (`http://` only for localhost or 127.0.0.1), and path parameters are percent-encoded. The executable walkthrough is
+`examples/quickstart.ts` in this package: the router stack's buy, switch and sell on 46630 (or a local anvil), every
+batch verified with `verifyRouterBatch`.
 
 **`@nexoura/sdk/webhooks`** (its own entry point; the core does not import it): `verifyWebhook({ secret, headers, body,
 toleranceSeconds?, now? })` checks a partner webhook delivery under Standard Webhooks v1 (HMAC-SHA256 over
@@ -82,7 +97,7 @@ throws `WebhookVerificationError` with a `reason` (`MISSING_HEADER`, `BAD_TIMEST
 `TIMESTAMP_IN_FUTURE`, `BAD_SECRET`, `NO_MATCHING_SIGNATURE`, `BAD_PAYLOAD`). Pass the **raw** body, dedupe on the
 event `id` (equal to `webhook-id`), and re-read the chain before acting: a webhook is a hint. Also `signWebhook` (for
 your receiver's tests), `isWebhookEvent`, `WEBHOOK_EVENT_TYPES`. Web Crypto only (Node 20+, Deno, Bun, workers). The
-receiver walkthrough is [`examples/webhook-receiver.ts`](examples/webhook-receiver.ts).
+receiver walkthrough is `examples/webhook-receiver.ts` in this package.
 
 The allowlist is exactly eleven functions: `USDG.approve`; the engine's `createPortfolio`, `createPortfolioAndMint`,
 `mint`; a portfolio's `redeem`, `withdraw`, `withdrawBatch`, `rebalance`; the registry's `createRecipe`,
@@ -100,6 +115,9 @@ Multicall3 is used only where it is verified on the chain (4663 per the verify r
 verified); readers otherwise make plain `eth_call`s with identical results.
 
 ## Example: buy into a recipe
+
+The engine stack, for chains where it takes new money. On 46630 the engine stack is exit-only: buy through the router
+(section "Router stack" below; `examples/quickstart.ts` runs that flow).
 
 ```ts
 import { createPublicClient, createWalletClient, http } from 'viem'
@@ -179,6 +197,110 @@ portfolio, targetRecipeId, maxTradeStable }`); `previewRedeem` + `computeMins(..
   and every transaction input still come from your own RPC through this package.
 - **Stale blocks.** viem caches `eth_blockNumber` for a few seconds; use `latestBlock` / `withPinnedBlock`, which
   also retry once when a node has pruned the pinned block's state.
+
+## Router stack (0.3.0)
+
+From 0.3.0 the user's wallet holds the tokens: a stateless `PortfolioRouter` mints, switches and redeems a recipe in
+one transaction, with the same oracle floor and equity guard, and keeps nothing between calls. It pulls exactly what
+each call names from the caller, so every call is paid by exact approvals (spender: the router).
+
+- `routerManifestFromDeployment` / `validateRouterManifest` (`schema: nexoura.manifest/2`, `stack: "router"`);
+  `BUNDLED_ROUTER_MANIFESTS` lists the bundled router stacks: Robinhood Chain testnet 46630 (from 0.6.0; PortfolioRouter
+  `0x4766b79dF164a981C7C2a339906De6e15e74CE1D`, RecipeRegistry `0x164038435bFf22181E072ac83b70c0035A9CDacf`, start block
+  166884478). Compare `routerManifestHash` of it with `router.manifestHash` of `GET /v1/engine/manifest`.
+- `assertRouterManifestOnChain(client, m, { blockNumber? })` (0.6.0) checks every binding of a router manifest on your
+  RPC at one block: the chain id, router and registry wiring, the oracle's factory, USDG decimals, each adapter (kind,
+  registry flag, a QuoterV2 on the adapter router's factory, a v4 pool manager), each asset (in the router's universe,
+  equity flag, decimals) and a Multicall3 when the manifest names one. `MANIFEST_MISMATCH` with `details.bindings`.
+- `routerRead.recipe(client, m, recipeId)` and `routerRead.recipeAssets(client, m, recipeId)` (0.6.0) read the router
+  registry (creator, visibility, delisting, assets and weights; an unknown id is `RECIPE_NOT_FOUND`): build an intent's
+  asset sets from them, never from a listing.
+- Builders: `buildRouter.mint`, `buildRouter.rebalance`, `buildRouter.redeem`, `buildRouter.approve`;
+  `routerBatch(m, from, call)` returns the EIP-5792 batch: one exact `approve(router, amount)` per token the call pulls,
+  then the call. `routerRead.previewMint` / `previewSell` / `previewBuy` give the legs; quote them with `quoteLegs` and
+  `computeMins` as before.
+- `verifyRouterBatch(calls, ctx)` (or `verifyRouterTx` for one call) checks the batch is exactly those approvals and the
+  call, the call matches `ctx.expect` (`RouterIntent`), the deadline, and online every min against the oracle floor
+  and your own quote, recipe usability and membership, wallet balances, and that a switch spends no more than its own
+  sells' minimums (`NEW_MONEY_REFUSED`). Send each result's `request`, in order.
+- `RouterIntent` (what the user asked for): a redeem names `assets` and the exact `amounts` (required); a switch names
+  `sells` and `buys` and should bound the sells with `sellAmounts` (exact, index-aligned with `sells`) and/or
+  `maxTradeStable` (the sells' oracle value, the sum of `previewSell` fairOut, as `verifyTx` does); without either a
+  sell is bounded only by the wallet balance. A wrong amount or a trade over the cap is `TX_INTENT_MISMATCH`. A
+  standalone approve (outside a batch) needs `{ action: 'approve', token, amount }` and must match it exactly
+  (`APPROVAL_NOT_EXACT`); in a batch the approvals are checked against the call they pay for. A `gas` that is not a
+  positive bigint is `ARGS_INVALID`.
+- The engine stack is exit-only on the router path: its create and mint selectors are `LEGACY_STACK_EXIT_ONLY`. With
+  `legacyExitOnly` (on by default where a router manifest is bundled, so on 46630 from 0.6.0) `verifyTx` refuses them
+  too; old portfolios still redeem and withdraw. `legacyExitOnly: false` re-allows mints into the old stack: use it only
+  in tests, never in production.
+- Positions are (wallet, recipe) and are estimates: events show router actions, not holdings.
+- Error guidance: a switch's sells must be in `fromRecipeId` (`ASSET_NOT_IN_RECIPE`), so an asset delisted from a
+  recipe leaves through `redeem`, which takes any routed asset. Without the clone's per-leg gas cap, a failing or
+  gas-burning leg reverts the whole call: leave that asset out and send again.
+
+## Custom recipes (0.4.0)
+
+A user builds a fund from crypto assets: they create a recipe from their own wallet, then mint into it on the router.
+
+- Identity: `checkRecipeSymbol` (skeleton: hyphens removed, 0 -> O, 1 -> I, 5 -> S, 8 -> B), `recipeSymbolPrefixOk`
+  (`NXR-` + 2 to 8 of A-Z 0-9), `recipeSymbolBrand`, `checkRecipeName`. `generateRecipeSymbol()` draws `NXR-U` + 7
+  characters from `crypto.getRandomValues` (no 0, 1, 5 or 8); generated symbols are for private recipes only.
+- `catalogAssets(manifest)`: the manifest's assets without stock tokens. `validateCustomRecipe(pick, { catalog, limits })`
+  returns every problem at once, `minStableIn` and the legs; `CUSTOM_LIMITS` (minimum leg 1 USDG, maximum trade
+  10,000 USDG) and `narrowLimits` (a tighter value only).
+- `buildRouter.createRecipe` / `publishVersion` / `setVisibility`, verified field by field against a `RouterIntent`
+  built from your user's input (`symbol: { generated: true }` accepts a generated symbol on a private recipe).
+  `verifyRouterBatch` refuses a stock token in a recipe you create (`ASSET_NOT_IN_CATALOG`) and in a mint or a switch's
+  buys (`EQUITY_NOT_ALLOWED`) unless `allowEquity`. It applies `minLegStable` to buys and `maxTradeStable` when you pass
+  them (`LEG_BELOW_MIN`, `TRADE_ABOVE_MAX`). Exits are never refused for size: a sold asset worth less than
+  `minLegStable` is in the result's `warnings` (`LEG_BELOW_MIN`, reason `below-min-leg`).
+- `verifyRecipeCreated(receipt, { manifest, expectedFrom, expect, client })`: the new `recipeId` from exactly one
+  `RecipeCreated` of the manifest's registry, by `expectedFrom`, version 1, every field as asked, on the manifest's chain
+  (`client` is required: `VERIFY_NEEDS_CLIENT` without it); the receipt's `from`
+  and `to` are not used, so smart accounts work. `checkRecipeReuse(client, manifest, id, pick)` checks an offered id
+  (`RECIPE_NOT_USABLE` with a reason otherwise).
+- Client (`@nexoura/sdk/client`): `catalog(chainId)` (`GET /v1/engine/catalog`) and `validateCustom(pick)`
+  (`POST /v1/engine/custom/validate`). Both are advisory: build and verify from your own manifest and intent.
+
+**Migrating from 0.3.0.** `verifyRouterBatch` / `verifyRouterTx` now refuse a mint or a switch that buys a stock token
+(`EQUITY_NOT_ALLOWED`) unless you pass `allowEquity: true`. If you mint recipes that hold stock tokens (such as tTSLA),
+add `allowEquity: true` to the verify context. Results now carry `warnings` (empty unless an exit sells a dust leg).
+
+## Portfolio data (0.5.0)
+
+The REST client (`@nexoura/sdk/client`) reads the performance and the history of router-stack positions. A position is
+the pair (owner, recipeId); the user's wallet holds the tokens, so every figure is an **estimate** from the owner's
+router events and the router oracle's hourly price samples. It is not a statement of account, and past changes in
+value do not predict future results. Testnet values have no worth.
+
+- `ownerPerformance(chainId, owner, { cursor, limit })`: every position's cost, value and change (USD x 1e18 decimal
+  strings), paged by recipe id, with `totals` over all positions. `positionPerformance(chainId, owner, recipeId)`: one.
+  Average cost per position and asset; `attributedValueE18 + proceedsE18 - investedE18 = realizedChangeE18 +
+  unrealizedChangeE18`; `outsideProceedsE18` (sales above what the router attributed) is outside it. `latestValue` caps
+  the holdings by the wallet's balances. `complete: false` with `reasons` when a price is not Ok, older than 24 h,
+  missing, or a redeem's proceeds were split by cost.
+- `positionHistory(chainId, owner, recipeId, { resolution, from, to, cursor, limit })` and `ownerHistory(chainId, owner,
+  q)`: points per hour (`1h`, up to 31 days) or per day (`1d`, up to 400 days), at most 500 per page. A `gap` point has
+  no sample (prices carried, `complete: false`). History uses the events only, never the wallet.
+- Types: `EnginePerformancePage`, `EnginePositionPerformance`, `EnginePerformance`, `EngineHistoryPage`,
+  `EngineHistoryPoint`. Codes: `POSITION_NOT_FOUND` (404), `DATA_LIMIT_EXCEEDED` (422: over 10,000 router events, or
+  owner history over 100 positions; ask per position).
+
+## Usage and billing (0.6.0)
+
+The REST client reads the calling key's tenant usage for a UTC month (`GET /v1/engine/usage`, scope `usage:read`):
+
+- `usage({ period })`: units, requests and refusals per request class, the plan, its included units, the limit and the
+  remaining units; `period` is `YYYY-MM` (default: this month; up to 25 months back). `final` is true one hour after the
+  month's end; `closed` is true when the month's billing snapshot is written (its plan fields come from the snapshot).
+- `usageDaily({ period })`: the same per UTC day.
+- Types: `EngineUsage`, `EngineUsageDaily`, `EngineUsageDay`, `EngineUsageClass`, `EngineRequestClass`. Codes:
+  `QUOTA_EXCEEDED` (429: the plan's limit; `details.reason` is `included` or `overage_cap`), `PLAN_NOT_LIVE` (403: a
+  live key whose tenant is on the sandbox plan), `USAGE_METER_BUSY` (503, retried by the client).
+- Every metered answer carries `x-usage-units`, `x-usage-used`, `x-usage-included`, `x-usage-limit`,
+  `x-usage-period-end` and, from 80 % of the included units, `x-usage-warning` (`80` or `100`). The
+  partner guide "Usage and billing" explains plans, limits and units.
 
 ## Uniswap v4 legs
 

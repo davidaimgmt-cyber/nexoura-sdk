@@ -26,19 +26,19 @@ export type MinResult =
   | { ok: false; code: ErrorCode; keptInKind: boolean; minOut: bigint | null; warnings: WarningCode[] }
 
 /** The manifest adapter a leg routes through, or null. */
-export function adapterFor(m: Manifest, adapter: Address): ManifestAdapter | null {
+export function adapterFor(m: Pick<Manifest, 'adapters'>, adapter: Address): ManifestAdapter | null {
   return m.adapters.find((x) => isAddressEqual(x.address, adapter)) ?? null
 }
 
 /** The quoter for a leg: keyed by the leg's adapter (QuoterV2 for uniswap-v3, the V4Quoter for uniswap-v4). */
-export function quoterFor(m: Manifest, adapter: Address): Address | null {
+export function quoterFor(m: Pick<Manifest, 'adapters'>, adapter: Address): Address | null {
   const a = adapterFor(m, adapter)
   return a ? getAddress(a.quoter) : null
 }
 
 /** The quoter call for one leg, or null when it cannot be quoted (unknown adapter, a v4 path the adapter refuses, an
  *  amount over uint128). */
-function quoteCall(m: Manifest, leg: Leg): { address: Address; abi: Abi; functionName: string; args: unknown[] } | null {
+function quoteCall(m: Pick<Manifest, 'adapters'>, leg: Leg): { address: Address; abi: Abi; functionName: string; args: unknown[] } | null {
   const a = adapterFor(m, leg.adapter)
   if (!a) return null
   if (a.kind === 'uniswap-v3') return { address: getAddress(a.quoter), abi: quoterV2Abi as unknown as Abi, functionName: 'quoteExactInput', args: [leg.path, leg.amountIn] }
@@ -63,7 +63,7 @@ function quoteCall(m: Manifest, leg: Leg): { address: Address; abi: Abi; functio
  */
 export async function quoteLegs(
   client: ReadClient,
-  m: Manifest,
+  m: Pick<Manifest, 'adapters' | 'multicall3'>,
   legs: readonly Leg[],
   o: { blockNumber?: bigint; multicall?: boolean } = {},
 ): Promise<LegQuote[]> {

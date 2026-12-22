@@ -30,6 +30,7 @@ export const REVERT_CODES: Readonly<Record<PortfolioErrorSignature, ErrorCode>> 
   'ExcessiveInput()': 'LEG_SWAP_FAILED',
   'FailedDeployment()': 'PORTFOLIO_EXISTS',
   'FeedNotSet(address)': 'NO_FEED',
+  'FeesNotZero(uint16,uint16)': 'ADMIN_ONLY', // PortfolioRouter constructor (SDK 0.3.0)
   'FeedTimestampInFuture(address,uint256)': 'PRICE_INVALID',
   'FeeTooHigh(uint16)': 'ADMIN_ONLY',
   'GuardianIsOwner()': 'ADMIN_ONLY',
@@ -51,6 +52,7 @@ export const REVERT_CODES: Readonly<Record<PortfolioErrorSignature, ErrorCode>> 
   'NameReserved(string)': 'RECIPE_IDENTITY_INVALID',
   'NewMoneyRefused(uint256,uint256)': 'NEW_MONEY_REFUSED',
   'NoAssets()': 'RECIPE_IDENTITY_INVALID',
+  'NoLegs()': 'ARGS_INVALID', // PortfolioRouter (SDK 0.3.0)
   'NoFeed(address)': 'ASSET_NOT_IN_UNIVERSE',
   'NoPendingChange(bytes32)': 'ADMIN_ONLY',
   'NoRoute(address)': 'ASSET_NOT_IN_UNIVERSE',
@@ -59,6 +61,7 @@ export const REVERT_CODES: Readonly<Record<PortfolioErrorSignature, ErrorCode>> 
   'NotCreator(uint256,address)': 'NOT_AUTHORIZED',
   'NotInitialized()': 'ADMIN_ONLY',
   'NotInRecipe(address)': 'ASSET_NOT_IN_RECIPE',
+  'NotInRecipe(uint256,address)': 'ASSET_NOT_IN_RECIPE', // PortfolioRouter rebalance: sell a delisted asset through redeem
   'NotInUniverse(address)': 'ASSET_NOT_IN_UNIVERSE',
   'NotOwner(address)': 'NOT_PORTFOLIO_OWNER',
   'NotPoolManager()': 'LEG_SWAP_FAILED', // UniswapV4Adapter (SDK 0.2.0): a failed v4 leg
@@ -92,6 +95,7 @@ export const REVERT_CODES: Readonly<Record<PortfolioErrorSignature, ErrorCode>> 
   'SymbolReserved(string)': 'RECIPE_IDENTITY_INVALID',
   'SymbolTaken(string,uint256)': 'RECIPE_IDENTITY_INVALID',
   'TooManyAssets(uint256)': 'RECIPE_IDENTITY_INVALID',
+  'TooManyLegs(uint256)': 'ARGS_INVALID', // PortfolioRouter (SDK 0.3.0): at most MAX_LEGS per side
   'TooManyTokens(uint256)': 'ARGS_INVALID',
   'TransferAmountMismatch(address,uint256,uint256)': 'TOKEN_TRANSFER_FAILED',
   'UnexpectedCallback()': 'LEG_SWAP_FAILED', // UniswapV4Adapter (SDK 0.2.0): a failed v4 leg

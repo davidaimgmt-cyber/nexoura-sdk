@@ -10,6 +10,7 @@ import { read, withPinnedBlock } from './read.js'
 import type { Action, ActionArgs, Intent, Leg, Manifest, ReadClient, SendRequest, TxLike } from './types.js'
 import { readMany, tryRead, type ReadCall, type ReadResult } from './call.js'
 import { erc20Abi, portfolioAbi, recipeRegistryAbi } from './generated/abis.js'
+import { BUNDLED_ROUTER_MANIFESTS } from './generated/manifests.js'
 import type { Abi } from 'viem'
 
 export const DEFAULT_MAX_SLIPPAGE_BPS = 100
@@ -35,7 +36,16 @@ export interface VerifyContext {
   approveAmount?: bigint
   /** pin the online reads to this block (default: a fresh block) */
   blockNumber?: bigint
+  /**
+   * SDK 0.3.0 (feature portfolio-router): the engine stack is exit-only, so createPortfolio, createPortfolioAndMint
+   * and mint are refused (LEGACY_STACK_EXIT_ONLY); old portfolios still redeem, withdraw and rebalance. On by default
+   * for every chain with a bundled router manifest; set it to force the rule (or false to keep the 0.2 behaviour
+   * where no router is bundled).
+   */
+  legacyExitOnly?: boolean
 }
+
+const LEGACY_MINTS: ReadonlySet<Action> = new Set(['createPortfolio', 'createPortfolioAndMint', 'mint'])
 
 export interface VerifiedTx {
   action: Action
@@ -308,6 +318,8 @@ export async function verifyTx(tx: TxLike, ctx: VerifyContext): Promise<Verified
   if (tx.gas !== undefined && (typeof tx.gas !== 'bigint' || tx.gas < 1n)) no('ARGS_INVALID', 'gas must be a positive bigint', { field: 'gas' })
   // 5. allowlist, canonical encoding
   const { entry, action, args } = decodeTx(tx)
+  if (LEGACY_MINTS.has(action) && (ctx.legacyExitOnly ?? BUNDLED_ROUTER_MANIFESTS[m.chainId] !== undefined))
+    no('LEGACY_STACK_EXIT_ONLY', `${action}: the engine stack is exit-only; mint through the router`, { action })
   // 6. to pinned
   const to = getAddress(tx.to)
   const pinned: Record<Exclude<Target, 'portfolio'>, Address> = { usdg: m.usdg.address, engine: m.contracts.portfolioEngine, registry: m.contracts.recipeRegistry }

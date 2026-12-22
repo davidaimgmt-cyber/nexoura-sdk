@@ -31,6 +31,8 @@ function quote(): EngineQuote {
     chainId: 31337,
     from: addr('user'),
     action: 'mint',
+    stack: 'engine',
+    batch: null,
     blockNumber: '100',
     expiresAt: '1790000030',
     deadline: '1790000600',

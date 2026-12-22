@@ -40,6 +40,31 @@ test('client: GET paths, query strings and the bearer key', async () => {
   assert.equal(calls[0].method, 'GET')
 })
 
+test('client: recipes() and recipe() send the stack a recipe id belongs to', async () => {
+  const { f, calls } = fake([{ status: 200, body: { items: [] } }, { status: 200, body: {} }, { status: 200, body: {} }])
+  const c = createEngineClient({ baseUrl: BASE, apiKey: KEY, fetch: f, sleep })
+  await c.recipes(46630, { stack: 'router', cursor: 'cnI6NQ', limit: 100 })
+  await c.recipe(46630, 1n, { stack: 'router' })
+  // a recipe id taken from an engine portfolio is followed with stack=engine
+  await c.recipe(46630, 1n, { stack: 'engine', owner: addr('o') })
+  assert.equal(calls[0].url, 'http://127.0.0.1:9/v1/engine/recipes?chainId=46630&stack=router&cursor=cnI6NQ&limit=100')
+  assert.equal(calls[1].url, 'http://127.0.0.1:9/v1/engine/recipes/1?chainId=46630&stack=router')
+  assert.equal(calls[2].url, `http://127.0.0.1:9/v1/engine/recipes/1?chainId=46630&stack=engine&owner=${addr('o')}`)
+})
+
+test('client: catalog() GETs the catalog route; validateCustom() POSTs the pick as JSON; a Problem is thrown', async () => {
+  const { f, calls } = fake([{ status: 200, body: { chainId: 46630, items: [] } }, { status: 200, body: { ok: true, problems: [] } }, { status: 422, body: problem('RECIPE_SHAPE_INVALID') }])
+  const c = createEngineClient({ baseUrl: BASE, apiKey: KEY, fetch: f, sleep })
+  assert.equal((await c.catalog(46630)).chainId, 46630)
+  assert.deepEqual([calls[0].method, calls[0].url], ['GET', 'http://127.0.0.1:9/v1/engine/catalog?chainId=46630'])
+  const pick = { chainId: 46630, from: addr('user'), assets: [addr('weth')], weightsBps: [10_000], stableIn: '5000000', symbol: 'NXR-MINE', isPublic: false }
+  assert.equal((await c.validateCustom(pick)).ok, true)
+  assert.deepEqual([calls[1].method, calls[1].url], ['POST', 'http://127.0.0.1:9/v1/engine/custom/validate'])
+  assert.deepEqual(JSON.parse(calls[1].body!), pick)
+  assert.equal(calls[1].headers.authorization, `Bearer ${KEY}`)
+  await assert.rejects(c.validateCustom({ ...pick, weightsBps: [1] }), (e: unknown) => e instanceof EngineApiError && e.code === 'RECIPE_SHAPE_INVALID' && e.status === 422)
+})
+
 test('client: a quote retried after 429 RATE_LIMITED and 503 UPSTREAM_RPC_UNAVAILABLE reuses its Idempotency-Key', async () => {
   slept.length = 0
   const { f, calls } = fake([
@@ -161,4 +186,84 @@ test('path parameters are percent-encoded (a crafted id or address cannot change
   // an ordinary address is unchanged
   await c.portfolio(31337, addr('p'))
   assert.equal(calls[4].url, `http://127.0.0.1:9/v1/engine/portfolios/${addr('p')}?chainId=31337`)
+})
+
+test('client (portfolio data): performance and history paths, history query, percent-encoded segments', async () => {
+  const { f, calls } = fake(Array.from({ length: 5 }, () => ({ status: 200, body: {} })))
+  const c = createEngineClient({ baseUrl: BASE, apiKey: KEY, fetch: f, sleep })
+  const o = addr('owner')
+  await c.ownerPerformance(46630, o, { limit: 10, cursor: 'abc' })
+  await c.positionPerformance(46630, o, 7n)
+  await c.positionHistory(46630, o, '7', { resolution: '1d', from: new Date('2026-12-01T00:00:00Z'), to: '2026-12-08T00:00:00.000Z', limit: 30 })
+  await c.ownerHistory(46630, o)
+  await c.positionHistory(46630, o, '1/../../ops')
+  assert.deepEqual(
+    calls.map((x) => x.url),
+    [
+      `http://127.0.0.1:9/v1/engine/owners/${o}/performance?chainId=46630&limit=10&cursor=abc`,
+      `http://127.0.0.1:9/v1/engine/owners/${o}/positions/7/performance?chainId=46630`,
+      `http://127.0.0.1:9/v1/engine/owners/${o}/positions/7/history?chainId=46630&resolution=1d&from=2026-12-01T00%3A00%3A00.000Z&to=2026-12-08T00%3A00%3A00.000Z&limit=30`,
+      `http://127.0.0.1:9/v1/engine/owners/${o}/history?chainId=46630`,
+      `http://127.0.0.1:9/v1/engine/owners/${o}/positions/1%2F..%2F..%2Fops/history?chainId=46630`,
+    ],
+  )
+})
+
+test('client (api-billing, 0.6.0): usage and usageDaily paths; USAGE_METER_BUSY 503 is retried', async () => {
+  const { f, calls } = fake([
+    { status: 200, body: {} },
+    { status: 200, body: {} },
+    { status: 200, body: {} },
+    { status: 503, body: problem('USAGE_METER_BUSY'), headers: { 'retry-after': '1' } },
+    { status: 200, body: { units: 1 } },
+  ])
+  const c = createEngineClient({ baseUrl: BASE, apiKey: KEY, fetch: f, sleep })
+  await c.usage()
+  await c.usage({ period: '2026-11' })
+  await c.usageDaily({ period: '2026-10' })
+  assert.deepEqual(await c.usageDaily(), { units: 1 })
+  assert.deepEqual(
+    calls.map((x) => x.url),
+    [
+      'http://127.0.0.1:9/v1/engine/usage',
+      'http://127.0.0.1:9/v1/engine/usage?period=2026-11',
+      'http://127.0.0.1:9/v1/engine/usage/daily?period=2026-10',
+      'http://127.0.0.1:9/v1/engine/usage/daily',
+      'http://127.0.0.1:9/v1/engine/usage/daily',
+    ],
+  )
+})
+
+test('client (router stack): ownerPositions and ownerActivity paths and query; owner and chainId are checked before any request', async () => {
+  const { f, calls } = fake(Array.from({ length: 3 }, () => ({ status: 200, body: { items: [], nextCursor: null } })))
+  const c = createEngineClient({ baseUrl: BASE, apiKey: KEY, fetch: f, sleep })
+  const o = addr('owner')
+  await c.ownerPositions(46630, o)
+  await c.ownerPositions(46630, o, { cursor: 'cnI6Mw', limit: 50 })
+  await c.ownerActivity(31337, o.toLowerCase() as `0x${string}`, { limit: 10 })
+  assert.deepEqual(
+    calls.map((x) => [x.method, x.url]),
+    [
+      ['GET', `http://127.0.0.1:9/v1/engine/owners/${o}/positions?chainId=46630`],
+      ['GET', `http://127.0.0.1:9/v1/engine/owners/${o}/positions?chainId=46630&cursor=cnI6Mw&limit=50`],
+      ['GET', `http://127.0.0.1:9/v1/engine/owners/${o.toLowerCase()}/activity?chainId=31337&limit=10`],
+    ],
+  )
+  // a crafted owner or a chain id that is not a positive integer: refused, nothing sent
+  const evil = '../../ops/tenants?x=' as unknown as `0x${string}`
+  for (const [fn, chainId, owner] of [
+    ['ownerPositions', 46630, evil],
+    ['ownerActivity', 46630, evil],
+    ['ownerPositions', 46630.5, o],
+    ['ownerActivity', Number.NaN, o],
+    ['ownerPositions', '46630' as unknown as number, o],
+    ['ownerActivity', 0, o],
+  ] as const) {
+    assert.throws(
+      () => (c[fn] as (a: number, b: `0x${string}`) => unknown)(chainId, owner),
+      (e: unknown) => e instanceof EngineApiError && e.code === 'ARGS_INVALID' && e.status === 0,
+      `${fn}(${String(chainId)}, ${owner})`,
+    )
+  }
+  assert.equal(calls.length, 3, 'no request for a refused argument')
 })

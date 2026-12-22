@@ -122,6 +122,44 @@ test('the type guard refuses malformed envelopes and data', () => {
   for (const [name, x] of bad) assert.equal(isWebhookEvent(x), false, name)
 })
 
+test('router-stack data (feature portfolio-router): (owner, recipeId), stack router, estimated true, no portfolio; refused when malformed', () => {
+  const [, minted, redeemed, rebalanced, , , , , , , proposed] = EXAMPLES as unknown as Record<string, unknown>[]
+  const chain = (minted.data as { chain: unknown }).chain
+  const owner = getAddress('0x00000000000000000000000000000000000000a1')
+  const ref = { stack: 'router', owner, recipeId: '7', estimated: true, chain }
+  const ok: [string, unknown][] = [
+    ['minted', { ...minted, data: { ...ref, stableIn: '1000' } }],
+    ['redeemed', { ...redeemed, data: { ...ref, stableOut: '990' } }],
+    ['rebalanced', { ...rebalanced, data: { ...ref, oldRecipeId: '6', newRecipeId: '7', recipeSwitched: true, stableReturned: '3' } }],
+    ['config from the router', { ...proposed, data: { ...(proposed.data as object), source: 'router' } }],
+  ]
+  for (const [name, x] of ok) assert.equal(isWebhookEvent(x), true, name)
+  const bad: [string, unknown][] = [
+    ['no estimated', { ...minted, data: { ...ref, estimated: undefined, stableIn: '1' } }],
+    ['estimated false', { ...minted, data: { ...ref, estimated: false, stableIn: '1' } }],
+    ['owner not an address', { ...minted, data: { ...ref, owner: '0x12', stableIn: '1' } }],
+    ['no recipeId', { ...redeemed, data: { ...ref, recipeId: undefined, stableOut: '1' } }],
+    ['rebalanced without stableReturned', { ...rebalanced, data: { ...ref, oldRecipeId: '6', newRecipeId: '7', recipeSwitched: true } }],
+    // an engine-stack payload claiming the router stack must carry the router fields
+    ['engine fields under stack router', { ...minted, data: { ...(minted.data as object), stack: 'router' } }],
+  ]
+  for (const [name, x] of bad) assert.equal(isWebhookEvent(x), false, name)
+})
+
+test('recipe events name their registry and stack (audit D 3); bodies from before carry neither and still pass', () => {
+  const recipes = (EXAMPLES as unknown as Record<string, unknown>[]).filter((e) => String(e.type).startsWith('recipe.'))
+  assert.equal(recipes.length, 3)
+  for (const ev of recipes) {
+    const d = ev.data as Record<string, unknown>
+    assert.deepEqual([d.stack, typeof d.contract], ['engine', 'string'], String(ev.type))
+    assert.equal(isWebhookEvent({ ...ev, data: { ...d, stack: 'router' } }), true)
+    const { stack: _s, contract: _c, ...old } = d
+    assert.equal(isWebhookEvent({ ...ev, data: old }), true, 'an older body without them')
+    assert.equal(isWebhookEvent({ ...ev, data: { ...d, stack: 'pooled' } }), false)
+    assert.equal(isWebhookEvent({ ...ev, data: { ...d, contract: '0x12' } }), false)
+  }
+})
+
 test('rejects …: missing headers, tampered body, wrong secret, old / future timestamps, non-v1 schemes, bad input', async () => {
   const ev = EXAMPLES[1]
   const d = await delivery(ev)

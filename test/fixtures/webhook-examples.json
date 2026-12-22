@@ -178,6 +178,8 @@
         4000
       ],
       "isPublic": true,
+      "stack": "engine",
+      "contract": "0x825732b1e651c19e94A00FcDd6D1187f483BA61b",
       "chain": {
         "blockNumber": "1234567",
         "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
@@ -199,6 +201,8 @@
       "seriesId": "9",
       "isPublic": false,
       "creator": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "stack": "engine",
+      "contract": "0x825732b1e651c19e94A00FcDd6D1187f483BA61b",
       "chain": {
         "blockNumber": "1234567",
         "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",
@@ -221,6 +225,8 @@
       "delisted": true,
       "by": "0x8A8a7E6a54a3d58A50F02AEf7712372A5b56a42c",
       "creator": "0x3EE96d742af8ce7E45fEa054d9C193955C508aEe",
+      "stack": "engine",
+      "contract": "0x825732b1e651c19e94A00FcDd6D1187f483BA61b",
       "chain": {
         "blockNumber": "1234567",
         "blockHash": "0xc88b4661c0fa127299797a4afba924073158becda38da6bca7b1e2bc6289f3be",

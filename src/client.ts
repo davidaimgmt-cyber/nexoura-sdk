@@ -1,27 +1,40 @@
-// @nexoura/sdk/client: a thin typed REST client for the partner engine API (/v1/engine).
+// @nexoura/sdk/client: a thin typed REST client for the partner engine API (/v1/engine), and your usage (usage,
+// usageDaily: every metered answer also carries x-usage-* headers; see the partner guide on usage and billing).
 // A convenience only: every transaction a quote returns must still pass verifySteps with your own intent, your own RPC
 // and the bundled manifest before your user signs. Server-side only: the API key is a secret.
 //   fetch           injected (default globalThis.fetch); no DOM or Node types
 //   retries         429 RATE_LIMITED, 409 IDEMPOTENCY_IN_PROGRESS (the same quote is still being built on another API
 //                   instance) and 503 answers with retry-after (INDEXER_BEHIND, UPSTREAM_RPC_UNAVAILABLE,
-//                   QUOTER_UNAVAILABLE) wait retry-after seconds and try again, at most maxRetries times; network errors
+//                   QUOTER_UNAVAILABLE, USAGE_METER_BUSY) wait retry-after seconds and try again, at most maxRetries times; network errors
 //                   back off 1, 2, 4 s. QUOTA_EXCEEDED and every other error is thrown at once (EngineApiError)
 //   idempotency     quote() sends an Idempotency-Key (yours or a random one) and reuses it on every retry, so a retried
 //                   quote is the same quote, metered once
 //   transport       https only: the bearer key never crosses the network in clear; plain http only to localhost or
 //                   127.0.0.1 (local development). Path parameters are percent-encoded
+import { isAddress } from 'viem'
 import type {
   EngineActivityPage,
   EngineAssetsResponse,
+  EngineCatalogResponse,
+  EngineCustomValidateRequest,
+  EngineCustomValidateResponse,
+  EngineHistoryPage,
   EngineManifestResponse,
   EngineOwnerPortfoliosPage,
+  EnginePerformancePage,
   EnginePortfolio,
+  EnginePositionPerformance,
   EnginePrice,
   EnginePriceRequest,
   EngineQuote,
   EngineQuoteRequest,
   EngineRecipe,
   EngineRecipesPage,
+  EngineRecipeStack,
+  EngineRouterActivityPage,
+  EngineRouterPositionsPage,
+  EngineUsage,
+  EngineUsageDaily,
 } from './api-types.js'
 import type { ErrorCode } from './error-codes.js'
 import type { Address, Hex, TxLike } from './types.js'
@@ -72,6 +85,23 @@ export interface PageQuery {
   limit?: number
 }
 
+/** portfolio-data history: resolution 1h (span up to 31 days) or 1d (up to 400 days); from and to as ISO strings or Dates */
+export interface HistoryQuery {
+  resolution?: '1h' | '1d'
+  from?: string | Date
+  to?: string | Date
+  cursor?: string
+  /** points per page, 1 to 500 */
+  limit?: number
+}
+const historyParams = (q: HistoryQuery) => ({
+  resolution: q.resolution,
+  from: q.from instanceof Date ? q.from.toISOString() : q.from,
+  to: q.to instanceof Date ? q.to.toISOString() : q.to,
+  cursor: q.cursor,
+  limit: q.limit,
+})
+
 interface WebCrypto {
   getRandomValues<T extends Uint8Array>(a: T): T
 }
@@ -105,7 +135,13 @@ const LOCAL_HTTP_URL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/[^\s]*)?
 /** a path segment, percent-encoded (an address or id never changes the path) */
 const seg = (v: string | bigint | number) => encodeURIComponent(String(v))
 
-const RETRYABLE_503: ReadonlySet<string> = new Set(['INDEXER_BEHIND', 'UPSTREAM_RPC_UNAVAILABLE', 'QUOTER_UNAVAILABLE'])
+/** an owner and a chain id checked before a URL is built from them (thrown at once, no request is sent) */
+const ownerArgs = (fn: string, chainId: number, owner: Address) => {
+  if (!Number.isSafeInteger(chainId) || chainId < 1) throw new EngineApiError({ status: 0, code: 'ARGS_INVALID', message: `${fn}: chainId must be a positive integer`, details: { field: 'chainId' } })
+  if (typeof owner !== 'string' || !isAddress(owner, { strict: false })) throw new EngineApiError({ status: 0, code: 'ARGS_INVALID', message: `${fn}: owner is not an address`, details: { field: 'owner' } })
+}
+
+const RETRYABLE_503: ReadonlySet<string> = new Set(['INDEXER_BEHIND', 'UPSTREAM_RPC_UNAVAILABLE', 'QUOTER_UNAVAILABLE', 'USAGE_METER_BUSY'])
 
 export function createEngineClient(o: EngineClientOptions) {
   const base = o.baseUrl.replace(/\/+$/, '')
@@ -172,13 +208,55 @@ export function createEngineClient(o: EngineClientOptions) {
     /** informational: compare manifestHash with manifestHash(getManifest(chainId)); never build from it */
     manifest: (chainId: number) => get<EngineManifestResponse>('/manifest', { chainId }),
     assets: (chainId: number) => get<EngineAssetsResponse>('/assets', { chainId }),
-    recipes: (chainId: number, q: PageQuery & { owner?: Address; source?: 'model' | 'public' | 'own' } = {}) => get<EngineRecipesPage>('/recipes', { chainId, ...q }),
-    recipe: (chainId: number, recipeId: bigint | string, q: { owner?: Address } = {}) => get<EngineRecipe>(`/recipes/${seg(recipeId)}`, { chainId, ...q }),
+    /**
+     * one stack's recipes; without `stack` the server picks the router stack when the chain's engine stack is exit-only,
+     * else the engine stack. A `nextCursor` pages only the stack that issued it
+     */
+    recipes: (chainId: number, q: PageQuery & { owner?: Address; source?: 'model' | 'public' | 'own'; stack?: EngineRecipeStack } = {}) => get<EngineRecipesPage>('/recipes', { chainId, ...q }),
+    /** one recipe read on chain; pass `stack` (stack=engine for a recipe id taken from an engine portfolio) */
+    recipe: (chainId: number, recipeId: bigint | string, q: { owner?: Address; stack?: EngineRecipeStack } = {}) => get<EngineRecipe>(`/recipes/${seg(recipeId)}`, { chainId, ...q }),
+    /**
+     * the router stack (the wallet holds the tokens): one estimated position per recipe the owner's router events name
+     * (estimated: true; never size a redeem from it, read the wallet's balances yourself). Paged by recipe id
+     */
+    ownerPositions: (chainId: number, owner: Address, q: PageQuery = {}) => {
+      ownerArgs('ownerPositions', chainId, owner)
+      return get<EngineRouterPositionsPage>(`/owners/${seg(owner)}/positions`, { chainId, ...q })
+    },
+    /** the router stack: the owner's router events (Minted, Rebalanced, Redeemed), paged */
+    ownerActivity: (chainId: number, owner: Address, q: PageQuery = {}) => {
+      ownerArgs('ownerActivity', chainId, owner)
+      return get<EngineRouterActivityPage>(`/owners/${seg(owner)}/activity`, { chainId, ...q })
+    },
     ownerPortfolios: (chainId: number, owner: Address, q: PageQuery = {}) => get<EngineOwnerPortfoliosPage>(`/owners/${seg(owner)}/portfolios`, { chainId, ...q }),
     portfolio: (chainId: number, portfolio: Address) => get<EnginePortfolio>(`/portfolios/${seg(portfolio)}`, { chainId }),
     activity: (chainId: number, portfolio: Address, q: PageQuery = {}) => get<EngineActivityPage>(`/portfolios/${seg(portfolio)}/activity`, { chainId, ...q }),
+    /**
+     * portfolio data (estimates, not a statement of account): every router-stack position's cost, value and change,
+     * paged by recipe id, with totals over all positions. 2 units a call
+     */
+    ownerPerformance: (chainId: number, owner: Address, q: PageQuery = {}) => get<EnginePerformancePage>(`/owners/${seg(owner)}/performance`, { chainId, ...q }),
+    /** one position (owner, recipeId); 404 POSITION_NOT_FOUND when no router event of the owner names it. 2 units */
+    positionPerformance: (chainId: number, owner: Address, recipeId: bigint | string) =>
+      get<EnginePositionPerformance>(`/owners/${seg(owner)}/positions/${seg(recipeId)}/performance`, { chainId }),
+    /** one position's value over time (hourly or daily points, events only). 5 units */
+    positionHistory: (chainId: number, owner: Address, recipeId: bigint | string, q: HistoryQuery = {}) =>
+      get<EngineHistoryPage>(`/owners/${seg(owner)}/positions/${seg(recipeId)}/history`, { chainId, ...historyParams(q) }),
+    /** the owner's positions summed over time (at most 100 positions). 5 units */
+    ownerHistory: (chainId: number, owner: Address, q: HistoryQuery = {}) => get<EngineHistoryPage>(`/owners/${seg(owner)}/history`, { chainId, ...historyParams(q) }),
+    /** the chain's crypto catalog for a build-your-own fund, with the limits; check addresses against catalogAssets(your manifest) */
+    catalog: (chainId: number) => get<EngineCatalogResponse>('/catalog', { chainId }),
+    /** advisory: every problem of a pick at once; existingRecipeId is a hint to check with checkRecipeReuse */
+    validateCustom: (req: EngineCustomValidateRequest) => call<EngineCustomValidateResponse>('POST', '/v1/engine/custom/validate', req),
     /** indicative: no steps, no calldata */
     price: (req: EnginePriceRequest) => call<EnginePrice>('POST', '/v1/engine/price', req),
+    /**
+     * your tenant's usage in a UTC month (default the current one; `YYYY-MM` up to 25 months back), in your key's env.
+     * Needs the usage:read scope; 0 units
+     */
+    usage: (q: { period?: string } = {}) => call<EngineUsage>('GET', `/v1/engine/usage${qs({ period: q.period })}`),
+    /** the same month per UTC day (days with usage only) */
+    usageDaily: (q: { period?: string } = {}) => call<EngineUsageDaily>('GET', `/v1/engine/usage/daily${qs({ period: q.period })}`),
     /** a firm quote (30 s): verify every step with verifySteps and your own intent before signing */
     quote: (req: EngineQuoteRequest, q: { idempotencyKey?: string } = {}) =>
       call<EngineQuote>('POST', '/v1/engine/quote', req, { 'idempotency-key': q.idempotencyKey ?? newIdempotencyKey() }),
