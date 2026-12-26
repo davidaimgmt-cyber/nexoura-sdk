@@ -9,6 +9,7 @@ locally, against your own RPC. Please report a vulnerability privately, never in
 
 Supported versions: the latest published minor release.
 
-Releases are published only by this repository's `publish` workflow, from `main`, with npm provenance (trusted
-publishing; no npm token exists). Check a release with `npm audit signatures`, or on its npm page ("Provenance"): the
+Releases are staged on npm only by this repository's `publish` workflow, from `main`, with npm provenance (trusted
+publishing; no npm token exists). A staged version becomes public only when a maintainer approves it on npm with
+two-factor authentication. Check a release with `npm audit signatures`, or on its npm page ("Provenance"): the
 source must be this repository and the workflow `.github/workflows/publish.yml`.
