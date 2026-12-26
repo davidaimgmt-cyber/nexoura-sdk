@@ -1,9 +1,10 @@
-# Publishes @nexoura/sdk to npm with provenance through npm trusted publishing: no npm token exists anywhere.
-# Manual run from main only: no job-level `if`, so a run from another ref fails red at each job's first step. `check` (no environment, no OIDC token) checks the npm environment's protection, builds,
-# tests and pack-checks the tarball, refuses a version that is already on npm, and hands the tarball and its sha512 to
-# `publish` through the pinned artifact actions. `publish` (environment npm, the only job that may request an OIDC
-# token) runs no npm ci, build or test: it re-checks the sha512, publishes that exact tarball, and checks the
-# registry's integrity and provenance attestation.
+# Stages @nexoura/sdk on npm with provenance through npm trusted publishing: no npm token exists anywhere, and nothing
+# is public after this run. A maintainer approves the staged version on npmjs.com with 2FA, then runs verify-release.
+# Manual run from main only: no job-level `if`, so a run from another ref fails red at each job's first step. `check`
+# (no environment, no OIDC token) checks the npm environment's protection, builds, tests and pack-checks the tarball,
+# refuses a version that is already on npm, and hands the tarball and its sha512 to `publish` through the pinned
+# artifact actions. `publish` (environment npm, the only job that may request an OIDC token) runs no npm ci, build or
+# test: it re-checks the sha512 and stages that exact tarball.
 name: publish
 
 on:
@@ -44,10 +45,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: The npm environment is main-only (fail closed)
+      - name: The npm environment is main-only and has a required reviewer (fail closed)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/check-environment.sh npm
+        run: scripts/check-environment.sh npm --reviewers
 
       - name: Install Node (sha256-pinned)
         run: scripts/install-node.sh
@@ -129,21 +130,14 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: scripts/registry-version.sh "$PKG" "$VERSION"
 
-      - name: npm publish with provenance (trusted publishing; no token)
+      - name: Stage on npm with provenance (trusted publishing; no token; not public)
+        id: stage
         env:
           FILE: ${{ needs.check.outputs.file }}
-        working-directory: ${{ runner.temp }}
-        run: |
-          set -euo pipefail
-          : >"$RUNNER_TEMP/empty-npmrc"
-          NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/empty-npmrc" npm publish "$RUNNER_TEMP/pack/$FILE" --provenance --access public --tag latest --ignore-scripts
-
-      - name: The registry serves this tarball with a provenance attestation
-        env:
           PKG: ${{ needs.check.outputs.name }}
           VERSION: ${{ needs.check.outputs.version }}
           INTEGRITY: ${{ needs.check.outputs.integrity }}
-        run: scripts/post-publish-check.sh "$PKG" "$VERSION" "$INTEGRITY"
+        run: scripts/stage-publish.sh "$RUNNER_TEMP/pack/$FILE" "$PKG" "$VERSION" "$INTEGRITY"
 
       - name: Summary
         if: always()
@@ -151,12 +145,27 @@ jobs:
           PKG: ${{ needs.check.outputs.name }}
           VERSION: ${{ needs.check.outputs.version }}
           SHA512: ${{ needs.check.outputs.sha512 }}
+          STAGE_ID: ${{ steps.stage.outputs.stage_id }}
           SHA: ${{ github.sha }}
           OUTCOME: ${{ job.status }}
         run: |
           {
-            echo "### $PKG@$VERSION: $OUTCOME"
+            if [[ "$OUTCOME" == success ]]; then
+              echo "### $PKG@$VERSION is STAGED on npm. It is NOT public."
+            else
+              echo "### $PKG@$VERSION: $OUTCOME. Nothing is public."
+            fi
+            echo "- stage id: \`${STAGE_ID:-none}\`"
             echo "- commit: \`$SHA\`"
             echo "- tarball sha512: \`$SHA512\`"
-            echo "- https://www.npmjs.com/package/$PKG/v/$VERSION"
+            echo
+            if [[ "$OUTCOME" == success ]]; then
+              echo "Next steps for the maintainer:"
+              echo "1. On npmjs.com open **Staged Packages** and download the staged tarball. Exactly one version may be staged."
+              echo "2. Its SHA-512 must equal the value that you got outside GitHub, from the reviewed source. This summary is not evidence."
+              echo "3. If it is equal, approve it with 2FA. If anything differs, reject it."
+              echo "4. Run the **verify-release** workflow on main."
+            else
+              echo "On npmjs.com open **Staged Packages**. If this version is there, reject it, also when the stage id above is none. Then run publish again."
+            fi
           } >>"$GITHUB_STEP_SUMMARY"

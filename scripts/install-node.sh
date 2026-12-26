@@ -6,7 +6,8 @@
 set -euo pipefail
 NODE_VERSION=v24.23.0
 NODE_SHA256=2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369 # node-v24.23.0-linux-x64.tar.xz
-NPM_VERSION=11.21.3 # bundled with NODE_VERSION; trusted publishing needs npm >= 11.5.1 and Node >= 22.14.0
+# bundled with NODE_VERSION; staged publishing needs npm >= 11.15.0 and Node >= 22.14.0
+NPM_VERSION=11.21.3
 die() { echo "::error::$*"; exit 1; }
 [[ "$(uname -s)-$(uname -m)" == Linux-x86_64 ]] || die "install-node.sh supports linux-x64 runners only"
 dir="${RUNNER_TEMP:?RUNNER_TEMP}/node-$NODE_VERSION"

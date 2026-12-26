@@ -1,0 +1,57 @@
+# Checks a release after a maintainer approved it on npmjs.com: builds and packs main again and compares the result with
+# the registry (integrity, provenance attestation, latest tag). Manual run from main only, with no input, environment,
+# secret or publishing right. Run it before main moves on to another package content.
+name: verify-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-release
+  cancel-in-progress: true
+
+env:
+  npm_config_update_notifier: "false"
+  npm_config_fund: "false"
+  npm_config_audit: "false"
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Refuse any ref but main (fail closed)
+        env:
+          REF: ${{ github.ref }}
+        run: '[[ "$REF" == refs/heads/main ]] || { echo "::error::verify-release runs from main only (got $REF)"; exit 1; }'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node (sha256-pinned)
+        run: scripts/install-node.sh
+
+      - name: npm ci (no install scripts), then esbuild's own
+        run: |
+          npm ci --ignore-scripts
+          npm rebuild esbuild
+
+      - name: Build and pack main again
+        id: pack
+        run: |
+          npm run build
+          node scripts/pack-check.mjs --out "$RUNNER_TEMP/pack"
+          node -e 'const r=require(process.argv[1]); for (const k of ["name","version","integrity"]) console.log(`${k}=${r[k]}`)' "$RUNNER_TEMP/pack/pack-check.json" >>"$GITHUB_OUTPUT"
+
+      - name: The registry serves this tarball as latest, with a provenance attestation
+        env:
+          PKG: ${{ steps.pack.outputs.name }}
+          VERSION: ${{ steps.pack.outputs.version }}
+          INTEGRITY: ${{ steps.pack.outputs.integrity }}
+        run: |
+          scripts/post-publish-check.sh "$PKG" "$VERSION" "$INTEGRITY"
+          echo "### $PKG@$VERSION is public, latest and equal to main: \`$INTEGRITY\`" >>"$GITHUB_STEP_SUMMARY"
